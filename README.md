@@ -6,9 +6,11 @@ Very small Kraken2 database for bundling with pipelines
 
 ## Introduction
 
+<img src="babykraken-logo.png" alt="babykraken logo" align="right" width="256">
+
 [Kraken2](https://ccb.jhu.edu/software/kraken2/) is a popular tool
-for determing the taxonomic content of FASTQ reads. It is commonly
-use with the pre-built
+for determining the taxonomic content of FASTQ reads. It is commonly
+used with the pre-built
 [Minikraken](https://ccb.jhu.edu/software/kraken2/downloads.shtml)
 database, but at 5.5 GB this is still too big to bundle with pipelines.
 One hurdle for new users of _your_ pipeline is getting a Kraken2 database
