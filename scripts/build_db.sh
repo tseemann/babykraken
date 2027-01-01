@@ -123,6 +123,11 @@ if [[ ! -d "${GENOMES_DIR}" ]]; then
   echo "ERROR: Genomes directory not found: ${GENOMES_DIR}" >&2
   exit 1
 fi
+GENOMES_DIR="$(cd "${GENOMES_DIR}" && pwd)"
+mkdir -p "${OUTPUT_DIR}"
+OUTPUT_DIR="$(cd "${OUTPUT_DIR}" && pwd)"
+[[ -f "${METADATA_TSV}" ]] && METADATA_TSV="$(realpath "${METADATA_TSV}")"
+[[ -n "${TAXDUMP_TAR}" && -f "${TAXDUMP_TAR}" ]] && TAXDUMP_TAR="$(realpath "${TAXDUMP_TAR}")"
 
 shopt -s nullglob
 FASTA_GZ_FILES=("${GENOMES_DIR}"/*.fna.gz)
@@ -138,6 +143,7 @@ if [[ -z "${WORKDIR}" ]]; then
   CREATED_TEMP=1
 else
   mkdir -p "${WORKDIR}"
+  WORKDIR="$(cd "${WORKDIR}" && pwd)"
 fi
 
 cleanup() {
@@ -150,7 +156,7 @@ trap cleanup EXIT
 DB_DIR="${WORKDIR}/${DB_NAME}"
 STAGE_DIR="${WORKDIR}/staging"
 TAX_RAW_DIR="${WORKDIR}/taxdump_raw"
-mkdir -p "${DB_DIR}/taxonomy" "${DB_DIR}/library" "${STAGE_DIR}" "${TAX_RAW_DIR}" "${OUTPUT_DIR}"
+mkdir -p "${DB_DIR}/taxonomy" "${DB_DIR}/library" "${STAGE_DIR}" "${TAX_RAW_DIR}"
 
 echo "=== Building ${DB_NAME} ==="
 echo "  Genomes dir   : ${GENOMES_DIR} (${#FASTA_GZ_FILES[@]} FASTA archives)"
