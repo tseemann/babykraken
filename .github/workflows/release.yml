@@ -1,0 +1,97 @@
+name: Build and Publish babykraken Database
+
+on:
+  push:
+    tags:
+      - "db-*"
+  workflow_dispatch:
+    inputs:
+      db_version:
+        description: "CalVer database version for manual build (e.g. 2027.01.01; defaults to DB_VERSION)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-db:
+    name: Build CalVer Kraken2 + Bracken DB
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Kraken2 (v2.17.1) and Bracken (v3.1)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential zlib1g-dev pigz python-is-python3
+          git clone --depth 1 --branch v2.17.1 https://github.com/DerrickWood/kraken2.git /tmp/kraken2
+          sudo mkdir -p /opt/kraken2
+          (cd /tmp/kraken2 && sudo ./install_kraken2.sh /opt/kraken2)
+          sudo ln -sf /opt/kraken2/kraken2* /opt/kraken2/k2mask /usr/local/bin/
+          git clone --depth 1 --branch v3.1 https://github.com/JenniferLu717/Bracken.git /tmp/Bracken
+          (cd /tmp/Bracken && bash install_bracken.sh)
+          sudo ln -sf /tmp/Bracken/bracken /tmp/Bracken/bracken-build /usr/local/bin/
+          kraken2 --version
+
+      - name: Determine CalVer database version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            DB_VER="${GITHUB_REF_NAME#db-}"
+          elif [[ -n "${{ inputs.db_version }}" ]]; then
+            DB_VER="${{ inputs.db_version }}"
+            DB_VER="${DB_VER#db-}"
+          else
+            DB_VER="$(tr -d '[:space:]' < DB_VERSION)"
+          fi
+          CODE_VER="$(tr -d '[:space:]' < VERSION)"
+          echo "db_version=${DB_VER}" >> "${GITHUB_OUTPUT}"
+          echo "code_version=${CODE_VER}" >> "${GITHUB_OUTPUT}"
+          echo "artifact=babykraken-db-${DB_VER}.tar.gz" >> "${GITHUB_OUTPUT}"
+
+      - name: Build CalVer babykraken database
+        run: |
+          ./scripts/build_db.sh \
+            --db-version "${{ steps.meta.outputs.db_version }}" \
+            --output-dir dist \
+            --threads "$(nproc)"
+
+      - name: Smoke-test built Kraken2 + Bracken database
+        run: |
+          mkdir -p /tmp/test_extract
+          tar -xzf "dist/${{ steps.meta.outputs.artifact }}" -C /tmp/test_extract
+          DB="/tmp/test_extract/babykraken-db-${{ steps.meta.outputs.db_version }}"
+          test -s "${DB}/hash.k2d"
+          test -s "${DB}/taxo.k2d"
+          test -s "${DB}/opts.k2d"
+          test -s "${DB}/database100mers.kmer_distrib"
+          test -s "${DB}/database150mers.kmer_distrib"
+          test -s "${DB}/inspect.txt"
+          test -s "${DB}/VERSION"
+          cat "${DB}/VERSION"
+          kraken2 --db "${DB}" --report /tmp/test.kreport genomes/escherichia_coli.fna.gz > /tmp/test.kraken
+          bracken -d "${DB}" -i /tmp/test.kreport -o /tmp/test.bracken -r 150 -l S
+          head -n 10 /tmp/test.bracken
+          cp "${DB}/inspect.txt" "dist/babykraken-db-${{ steps.meta.outputs.db_version }}-inspect.txt"
+
+      - name: Upload workflow build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: babykraken-db-${{ steps.meta.outputs.db_version }}
+          path: |
+            dist/babykraken-db-${{ steps.meta.outputs.db_version }}.tar.gz
+            dist/babykraken-db-${{ steps.meta.outputs.db_version }}.tar.gz.sha256
+            dist/babykraken-db-${{ steps.meta.outputs.db_version }}-inspect.txt
+
+      - name: Publish CalVer database artifact to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/db-')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "babykraken DB ${{ steps.meta.outputs.db_version }} (builder v${{ steps.meta.outputs.code_version }})"
+          generate_release_notes: true
+          files: |
+            dist/babykraken-db-${{ steps.meta.outputs.db_version }}.tar.gz
+            dist/babykraken-db-${{ steps.meta.outputs.db_version }}.tar.gz.sha256
+            dist/babykraken-db-${{ steps.meta.outputs.db_version }}-inspect.txt

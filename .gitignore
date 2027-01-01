@@ -33,3 +33,14 @@ inc/
 /MANIFEST.bak
 /pm_to_blib
 /*.zip
+
+# babykraken build outputs (published as versioned release artifacts, not stored in git)
+/dist/
+/build/
+*.k2d
+*.kmer_distrib
+database.kraken
+database*mers.kraken
+seqid2taxid.map
+__pycache__/
+*.py[cod]
