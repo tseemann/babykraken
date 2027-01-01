@@ -71,9 +71,17 @@ jobs:
           test -s "${DB}/inspect.txt"
           test -s "${DB}/VERSION"
           cat "${DB}/VERSION"
-          kraken2 --db "${DB}" --report /tmp/test.kreport genomes/escherichia_coli.fna.gz > /tmp/test.kraken
+          python3 - <<'PY' > /tmp/smoke_reads.fa
+          import gzip
+          for slug in ("escherichia_coli", "candidozyma_auris", "betacoronavirus_pandemicum"):
+              seq = "".join(ln.strip() for ln in gzip.open(f"genomes/{slug}.fna.gz", "rt") if not ln.startswith(">"))
+              for i in range(50):
+                  off = i * 200
+                  print(f">{slug}_{i}\n{seq[off:off+150]}")
+          PY
+          kraken2 --db "${DB}" --report /tmp/test.kreport /tmp/smoke_reads.fa > /tmp/test.kraken
           bracken -d "${DB}" -i /tmp/test.kreport -o /tmp/test.bracken -r 150 -l S
-          head -n 10 /tmp/test.bracken
+          cat /tmp/test.bracken
           cp "${DB}/inspect.txt" "dist/babykraken-db-${{ steps.meta.outputs.db_version }}-inspect.txt"
 
       - name: Upload workflow build artifact
